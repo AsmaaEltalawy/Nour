@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:nour/services/auth_service.dart';
 import 'package:nour/viewmodels/home_view_model.dart';
-
+import 'package:nour/models/client.dart';
+import 'package:nour/repositories/profile_repository.dart';
+import 'package:nour/widgets/nour_confirmation_dialog.dart';
+import 'package:nour/widgets/nour_navigation_item.dart';
+import 'client_details_screen.dart';
+import 'reset_password_screen.dart';
 import 'splash_screen.dart';
+import 'user_management_screen.dart';
+import 'home_profile_section.dart';
 
 const Color nourTeal = Color(0xFF055F67);
 const Color nourSage = Color(0xFF9EB998);
@@ -20,13 +26,43 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final ProfileRepository _profileRepository = ProfileRepository();
+
+  Future<void> _loadUserProfile() async {
+    try {
+      final profile = await _profileRepository.getCurrentProfile();
+
+      if (!mounted) return;
+
+      setState(() {
+        _userRole = profile?['role'] ?? '';
+        _isAdmin = _userRole == 'admin';
+        _isLoadingProfile = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingProfile = false;
+      });
+
+      debugPrint('Error loading user profile: $e');
+    }
+  }
+
   final TextEditingController searchController = TextEditingController();
   late final HomeViewModel _viewModel;
+  bool _isAdmin = false;
+  bool _isLoadingProfile = true;
+  String _userRole = '';
 
   @override
   void initState() {
     super.initState();
+
     _viewModel = HomeViewModel()..addListener(_refresh);
+
+    _loadUserProfile();
   }
 
   @override
@@ -39,6 +75,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  void _openClientDetails(Client client) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClientDetailsScreen(
+          client: client,
+          addedTimeLabel: _viewModel.addedTimeLabel(client),
+        ),
+      ),
+    );
   }
 
   @override
@@ -65,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth >= 750;
+                final isDesktop = constraints.maxWidth >= 900;
 
                 if (isDesktop) {
                   return Row(
@@ -136,6 +183,40 @@ class _HomeScreenState extends State<HomeScreen> {
             title: 'Profile',
             index: 2,
           ),
+          if (_isAdmin)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(15),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const UserManagementScreen(),
+                  ),
+                ),
+                child: Container(
+                  height: 43,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.manage_accounts_rounded,
+                        size: 21,
+                        color: Colors.grey.shade400,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'User Management',
+                        style: TextStyle(
+                          color: Colors.grey.shade500,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -147,39 +228,11 @@ class _HomeScreenState extends State<HomeScreen> {
     required int index,
   }) {
     final selected = _viewModel.selectedPage == index;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(15),
-        onTap: () => _viewModel.selectPage(index),
-        child: Container(
-          height: 43,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected ? nourSage.withOpacity(0.20) : Colors.transparent,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 21,
-                color: selected ? nourTeal : Colors.grey.shade400,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                title,
-                style: TextStyle(
-                  color: selected ? nourTeal : Colors.grey.shade500,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return NourNavigationItem(
+      icon: icon,
+      label: title,
+      selected: selected,
+      onTap: () => _viewModel.selectPage(index),
     );
   }
 
@@ -201,20 +254,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 24),
                 if (_viewModel.selectedPage == HomeViewModel.profilePage)
                   _buildProfileContent()
-                else ...[
-                  _buildWelcome(isDesktop),
-                  const SizedBox(height: 24),
-                  _buildSummaryAndAdd(isDesktop),
-                  const SizedBox(height: 16),
-                  _buildSearch(),
-                  const SizedBox(height: 20),
-                  _buildClientHeading(),
-                  const SizedBox(height: 10),
-                  if (isDesktop)
-                    _buildClientTable(isDesktop: true)
-                  else
-                    _buildMobileClientList(),
-                ],
+                else if (_viewModel.selectedPage == HomeViewModel.clientsPage)
+                  _buildClientsContent(isDesktop)
+                else
+                  _buildHomeContent(isDesktop),
               ],
             ),
           ),
@@ -228,32 +271,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         const Spacer(),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              onPressed: () {},
-              icon: const Icon(
-                Icons.notifications_none_rounded,
-                color: nourTeal,
-                size: 27,
-              ),
-            ),
-            Positioned(
-              right: 9,
-              top: 9,
-              child: Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: nourSage,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 12),
         PopupMenuButton<String>(
           tooltip: 'Account menu',
           onSelected: (value) {
@@ -279,99 +296,39 @@ class _HomeScreenState extends State<HomeScreen> {
       height: size,
       alignment: Alignment.center,
       decoration: const BoxDecoration(color: nourSage, shape: BoxShape.circle),
-      child: const Text(
-        'SP',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-          fontSize: 12,
-        ),
-      ),
+      child: Icon(Icons.person_rounded, color: Colors.white, size: size * 0.58),
     );
   }
 
   Widget _buildProfileContent() {
-    final email = AuthService.currentUser?.email ?? 'Signed-in client';
+    return HomeProfileSection(
+      email: _viewModel.userEmail,
+      role: _userRole,
+      isLoading: _isLoadingProfile,
+      onChangePassword: _openChangePassword,
+      onLogout: _confirmLogout,
+      onDeleteAccount: _confirmDeleteAccount,
+    );
+  }
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: nourSage.withOpacity(0.20)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Profile',
-                  style: TextStyle(
-                    color: nourTeal,
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    _buildAvatar(58),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        email,
-                        style: TextStyle(
-                          color: nourDark,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _confirmLogout,
-                    icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Log out'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: nourTeal,
-                      side: const BorderSide(color: nourTeal),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  void _openChangePassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ResetPasswordScreen(
+          signOutAfterUpdate: false,
+          title: 'Change Password',
         ),
       ),
     );
   }
 
   Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
+    final shouldLogout = await showNourConfirmationDialog(
+      context,
+      title: 'Log out?',
+      message: 'Are you sure you want to log out?',
+      confirmLabel: 'Log out',
+      destructive: false,
     );
 
     if (shouldLogout != true || !mounted) return;
@@ -391,6 +348,101 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _confirmDeleteAccount() async {
+    final shouldDelete = await showNourConfirmationDialog(
+      context,
+      title: 'Delete Account?',
+      message: 'This permanently deletes your account and cannot be undone.',
+      confirmLabel: 'Delete Account',
+    );
+
+    if (shouldDelete != true || !mounted) return;
+
+    final error = await _viewModel.deleteAccount();
+    if (error == null) {
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
+        (_) => false,
+      );
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to delete the account: ${error.toString()}'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildHomeContent(bool isDesktop) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildWelcome(isDesktop),
+        const SizedBox(height: 24),
+        _buildSummaryAndAdd(isDesktop),
+        const SizedBox(height: 16),
+        _buildSearch(),
+        const SizedBox(height: 20),
+        _buildClientHeading(),
+        const SizedBox(height: 10),
+        if (isDesktop)
+          _buildClientTable(isDesktop: true)
+        else
+          _buildMobileClientList(),
+      ],
+    );
+  }
+
+  Widget _buildClientsContent(bool isDesktop) {
+    final addButton = SizedBox(
+      height: 42,
+      child: ElevatedButton.icon(
+        onPressed: () => _showClientDialog(),
+        icon: const Icon(Icons.add_circle_rounded, size: 21),
+        label: const Text(
+          'Add New Client',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: nourTeal,
+          foregroundColor: Colors.white,
+          elevation: 2,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isDesktop)
+          Row(
+            children: [
+              Expanded(child: _buildClientHeading()),
+              addButton,
+            ],
+          )
+        else ...[
+          _buildClientHeading(),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: addButton),
+        ],
+        const SizedBox(height: 16),
+        _buildSearch(),
+        const SizedBox(height: 20),
+        if (isDesktop)
+          _buildClientTable(isDesktop: true)
+        else
+          _buildMobileClientList(),
+      ],
+    );
+  }
+
   Widget _buildWelcome(bool isDesktop) {
     return SizedBox(
       height: isDesktop ? 105 : 125,
@@ -398,7 +450,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Welcome back, Sarah',
+            'Welcome back',
             style: TextStyle(
               color: nourGreen,
               fontSize: 12,
@@ -527,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   SizedBox(width: 4),
                   Text(
-                    '12 added this month',
+                    'Increase the health of your clients ',
                     style: TextStyle(
                       color: nourGreen,
                       fontSize: 10,
@@ -730,6 +782,17 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             flex: 3,
             child: Text(
+              'Height',
+              style: TextStyle(
+                color: nourGreen,
+                fontSize: isDesktop ? 12 : 9,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
               'Weight',
               style: TextStyle(
                 color: nourGreen,
@@ -756,94 +819,122 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildTableRow(Client client, int index, {bool isDesktop = false}) {
-    return Container(
-      height: isDesktop ? 64 : 41,
-      padding: EdgeInsets.symmetric(horizontal: isDesktop ? 22 : 16),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: nourSage.withOpacity(0.14))),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 4,
-            child: Row(
-              children: [
-                _avatar(client.name, index, size: isDesktop ? 40 : 29),
-                SizedBox(width: isDesktop ? 16 : 13),
-                Expanded(
-                  child: Text(
-                    client.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: nourDark,
-                      fontSize: isDesktop ? 14 : 11,
-                      fontWeight: FontWeight.bold,
+    return InkWell(
+      onTap: () => _openClientDetails(client),
+      child: Container(
+        height: isDesktop ? 64 : 41,
+        padding: EdgeInsets.symmetric(horizontal: isDesktop ? 22 : 16),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: nourSage.withOpacity(0.14))),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Row(
+                children: [
+                  _avatar(client.name, index, size: isDesktop ? 40 : 29),
+                  SizedBox(width: isDesktop ? 16 : 13),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          client.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: nourDark,
+                            fontSize: isDesktop ? 14 : 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          _viewModel.addedTimeLabel(client),
+                          style: TextStyle(
+                            color: nourGreen,
+                            fontSize: isDesktop ? 9 : 7,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(
+                client.age,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: nourGreen,
+                  fontSize: isDesktop ? 14 : 11,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              client.age,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: nourGreen,
-                fontSize: isDesktop ? 14 : 11,
-                fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              client.number,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: nourGreen,
-                fontSize: isDesktop ? 14 : 11,
-                fontWeight: FontWeight.w600,
+            Expanded(
+              flex: 3,
+              child: Text(
+                client.number,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: nourGreen,
+                  fontSize: isDesktop ? 14 : 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              client.weight,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: nourGreen,
-                fontSize: isDesktop ? 14 : 11,
-                fontWeight: FontWeight.w600,
+            Expanded(
+              flex: 3,
+              child: Text(
+                client.height,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: nourGreen,
+                  fontSize: isDesktop ? 14 : 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            width: 55,
-            child: PopupMenuButton<String>(
-              tooltip: 'Client actions',
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                Icons.more_horiz_rounded,
-                color: nourGreen,
-                size: isDesktop ? 24 : 19,
+            Expanded(
+              flex: 3,
+              child: Text(
+                client.weight,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: nourGreen,
+                  fontSize: isDesktop ? 14 : 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              onSelected: (value) {
-                if (value == 'edit') {
-                  _showClientDialog(client: client);
-                } else if (value == 'delete') {
-                  _confirmDelete(client);
-                }
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
             ),
-          ),
-        ],
+            SizedBox(
+              width: 55,
+              child: PopupMenuButton<String>(
+                tooltip: 'Client actions',
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: nourGreen,
+                  size: isDesktop ? 24 : 19,
+                ),
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    _showClientDialog(client: client);
+                  } else if (value == 'delete') {
+                    _confirmDelete(client);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -885,55 +976,63 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildMobileCard(Client client, int index) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: nourSage.withOpacity(0.20)),
-      ),
-      child: Row(
-        children: [
-          _avatar(client.name, index, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  client.name,
-                  style: TextStyle(
-                    color: nourTeal,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+    return InkWell(
+      onTap: () => _openClientDetails(client),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: nourSage.withOpacity(0.20)),
+        ),
+        child: Row(
+          children: [
+            _avatar(client.name, index, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    client.name,
+                    style: TextStyle(
+                      color: nourTeal,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Age: ${client.age}',
-                  style: const TextStyle(color: nourGreen, fontSize: 10),
-                ),
-                Text(
-                  'Number: ${client.number}  •  Weight: ${client.weight}',
-                  style: const TextStyle(color: nourGreen, fontSize: 10),
-                ),
+                  Text(
+                    _viewModel.addedTimeLabel(client),
+                    style: const TextStyle(color: nourGreen, fontSize: 9),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Age: ${client.age}',
+                    style: const TextStyle(color: nourGreen, fontSize: 10),
+                  ),
+                  Text(
+                    'Number: ${client.number}  •  Height: ${client.height}  •  Weight: ${client.weight}',
+                    style: const TextStyle(color: nourGreen, fontSize: 10),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'edit') {
+                  _showClientDialog(client: client);
+                } else if (value == 'delete') {
+                  _confirmDelete(client);
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
               ],
             ),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'edit') {
-                _showClientDialog(client: client);
-              } else if (value == 'delete') {
-                _confirmDelete(client);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(value: 'delete', child: Text('Delete')),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -976,6 +1075,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final nameController = TextEditingController(text: client?.name ?? '');
     final ageController = TextEditingController(text: client?.age ?? '');
     final numberController = TextEditingController(text: client?.number ?? '');
+    final heightController = TextEditingController(text: client?.height ?? '');
     final weightController = TextEditingController(text: client?.weight ?? '');
 
     showDialog<void>(
@@ -993,7 +1093,9 @@ class _HomeScreenState extends State<HomeScreen> {
           content: Form(
             key: formKey,
             child: SizedBox(
-              width: 350,
+              width: MediaQuery.sizeOf(context).width < 420
+                  ? MediaQuery.sizeOf(context).width - 72
+                  : 350,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1008,7 +1110,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       isPhone: true,
                     ),
                     const SizedBox(height: 13),
-                    _dialogField(weightController, 'Weight'),
+                    _dialogField(heightController, 'Height', isNumeric: true),
+                    const SizedBox(height: 13),
+                    _dialogField(weightController, 'Weight', isNumeric: true),
                   ],
                 ),
               ),
@@ -1027,12 +1131,13 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () {
                 if (!formKey.currentState!.validate()) return;
 
-                final updatedClient = Client(
+                final updatedClient = _viewModel.createClient(
                   id: client?.id,
-                  name: nameController.text.trim(),
-                  age: ageController.text.trim(),
-                  number: numberController.text.trim(),
-                  weight: weightController.text.trim(),
+                  name: nameController.text,
+                  age: ageController.text,
+                  number: numberController.text,
+                  height: heightController.text,
+                  weight: weightController.text,
                 );
                 _viewModel.saveClient(updatedClient, existing: client).then((
                   error,
@@ -1040,9 +1145,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   if (error != null && mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Unable to save client. Please try again.',
+                          error is FormatException
+                              ? error.message
+                              : 'Unable to save client. Please check that the clients table has a height column and try again.',
                         ),
                       ),
                     );
@@ -1058,6 +1165,7 @@ class _HomeScreenState extends State<HomeScreen> {
       nameController.dispose();
       ageController.dispose();
       numberController.dispose();
+      heightController.dispose();
       weightController.dispose();
     });
   }
@@ -1066,6 +1174,7 @@ class _HomeScreenState extends State<HomeScreen> {
     TextEditingController controller,
     String label, {
     bool isPhone = false,
+    bool isNumeric = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -1078,17 +1187,12 @@ class _HomeScreenState extends State<HomeScreen> {
           : null,
       maxLength: isPhone ? 11 : null,
       style: TextStyle(color: nourDark),
-      validator: (value) {
-        final input = value?.trim() ?? '';
-        if (input.isEmpty) {
-          return '$label is required';
-        }
-        if (isPhone && !RegExp(r'^\d{11}$').hasMatch(input)) {
-          return 'Phone number must be exactly 11 digits';
-        }
-
-        return null;
-      },
+      validator: (value) => _viewModel.validateClientField(
+        value,
+        label,
+        phone: isPhone,
+        numeric: isNumeric,
+      ),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(color: nourGreen),
@@ -1107,42 +1211,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _confirmDelete(Client client) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: const Text('Delete Client?', style: TextStyle(color: nourDark)),
-        content: Text(
-          'Are you sure you want to delete ${client.name}?',
-          style: const TextStyle(color: nourGreen),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel', style: TextStyle(color: nourGreen)),
+    showNourConfirmationDialog(
+      context,
+      title: 'Delete Client?',
+      message: 'Are you sure you want to delete ${client.name}?',
+      confirmLabel: 'Delete',
+    ).then((confirmed) async {
+      if (!confirmed) return;
+      final error = await _viewModel.deleteClient(client);
+      if (error != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to delete client. Please try again.'),
           ),
-          TextButton(
-            onPressed: () async {
-              final error = await _viewModel.deleteClient(client);
-              if (error == null) {
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              } else {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Unable to delete client. Please try again.'),
-                  ),
-                );
-              }
-            },
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-        ],
-      ),
-    );
+        );
+      }
+    });
   }
 
   // MOBILE NAVIGATION
@@ -1166,28 +1250,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _mobileNavItem(IconData icon, String label, int index) {
     final selected = _viewModel.selectedPage == index;
-
-    return Expanded(
-      child: InkWell(
-        onTap: () {
-          _viewModel.selectPage(index);
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: selected ? nourTeal : nourSage, size: 23),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? nourTeal : nourSage,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return NourNavigationItem(
+      icon: icon,
+      label: label,
+      selected: selected,
+      compact: true,
+      onTap: () => _viewModel.selectPage(index),
     );
   }
 }

@@ -3,9 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:nour/nour_theme.dart';
 import 'package:nour/viewmodels/login_view_model.dart';
+import 'package:nour/widgets/nour_primary_button.dart';
+import 'package:nour/widgets/nour_surface_card.dart';
+import 'package:nour/widgets/nour_text_field.dart';
 
+import 'forgot_password_screen.dart';
 import 'home_screen.dart';
-import 'sign_up_screen.dart';
 
 /// Nour login screen styled to match SplashScreen.
 class LoginScreen extends StatefulWidget {
@@ -41,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _viewModel = LoginViewModel(
       onSignIn: widget.onSignIn,
       onSignUp: widget.onSignUp,
-      onForgotPassword: widget.onForgotPassword,
+      onForgotPassword: _openForgotPassword,
     )..addListener(_refresh);
   }
 
@@ -49,15 +52,30 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) setState(() {});
   }
 
-  void _openSignUp() {
-    if (widget.onSignUp != null) {
-      widget.onSignUp!();
+  // void _openSignUp() {
+  //   if (widget.onSignUp != null) {
+  //     widget.onSignUp!();
+  //     return;
+  //   }
+  //
+  //   Navigator.of(
+  //     context,
+  //   ).push(MaterialPageRoute<void>(builder: (_) => const SignUpScreen()));
+  // }
+
+  Future<void> _openForgotPassword() async {
+    if (widget.onForgotPassword != null) {
+      widget.onForgotPassword!();
       return;
     }
 
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const SignUpScreen()));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _viewModel.emailController.text.trim(),
+        ),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -145,24 +163,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildLoginCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-      decoration: BoxDecoration(
-        color: NourColors.decorationFill.withValues(alpha: 0.075),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(
-          color: NourColors.decoration.withValues(alpha: 0.22),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: NourColors.black.withValues(alpha: 0.08),
-            blurRadius: 32,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
+    return NourSurfaceCard(
+      verticalPadding: 28,
       child: Form(
         key: _formKey,
         child: Column(
@@ -278,48 +280,11 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: NourLayout.buttonHeight,
-              child: ElevatedButton(
-                onPressed: _viewModel.isLoading ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: NourColors.accent,
-                  foregroundColor: NourColors.leaf,
-                  disabledBackgroundColor: NourColors.accent.withValues(
-                    alpha: 0.6,
-                  ),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                ),
-                child: _viewModel.isLoading
-                    ? SizedBox(
-                        width: 23,
-                        height: 23,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.3,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            NourColors.leaf,
-                          ),
-                        ),
-                      )
-                    : const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Sign In',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(width: 12),
-                          Icon(Icons.arrow_forward_rounded, size: 22),
-                        ],
-                      ),
-              ),
+            NourPrimaryButton(
+              label: 'Sign In',
+              isLoading: _viewModel.isLoading,
+              onPressed: _submit,
+              trailing: const Icon(Icons.arrow_forward_rounded, size: 22),
             ),
             const SizedBox(height: 24),
             Center(
@@ -331,22 +296,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     "Don't have an account? ",
                     style: TextStyle(color: NourColors.subtitle, fontSize: 13),
                   ),
-                  TextButton(
-                    onPressed: _openSignUp,
-                    style: TextButton.styleFrom(
-                      foregroundColor: NourColors.accent,
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text(
-                      'Sign Up',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  // TextButton(
+                  //   onPressed: _openSignUp,
+                  //   style: TextButton.styleFrom(
+                  //     foregroundColor: NourColors.accent,
+                  //     padding: const EdgeInsets.symmetric(horizontal: 3),
+                  //     minimumSize: Size.zero,
+                  //     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  //   ),
+                  //   child: const Text(
+                  //     'Sign Up',
+                  //     style: TextStyle(
+                  //       fontSize: 13,
+                  //       fontWeight: FontWeight.w700,
+                  //     ),
+                  //   ),
+                  // ),
                 ],
               ),
             ),
@@ -367,53 +332,16 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget? suffix,
     ValueChanged<String>? onSubmitted,
   }) {
-    return TextFormField(
+    return NourTextField(
       controller: controller,
-      validator: validator,
+      hint: hint,
+      icon: icon,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       obscureText: obscureText,
-      onFieldSubmitted: onSubmitted,
-      style: TextStyle(color: NourColors.white, fontSize: 15),
-      cursorColor: NourColors.accent,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(
-          color: NourColors.subtitle.withValues(alpha: 0.78),
-          fontSize: 14,
-        ),
-        prefixIcon: Icon(icon, color: NourColors.accent, size: 22),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: NourColors.decorationFill.withValues(alpha: 0.08),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 16,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(
-            color: NourColors.decoration.withValues(alpha: 0.35),
-            width: 1.2,
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(
-            color: NourColors.accent.withValues(alpha: 0.85),
-            width: 1.5,
-          ),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: const BorderSide(color: Color(0xFFFFA7A7)),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: const BorderSide(color: Color(0xFFFFA7A7), width: 1.5),
-        ),
-        errorStyle: const TextStyle(color: Color(0xFFFFC2C2), fontSize: 11),
-      ),
+      suffix: suffix,
+      onSubmitted: onSubmitted,
+      validator: validator,
     );
   }
 }

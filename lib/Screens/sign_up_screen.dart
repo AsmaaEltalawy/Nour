@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:nour/nour_theme.dart';
 import 'package:nour/viewmodels/sign_up_view_model.dart';
+import 'package:nour/widgets/nour_primary_button.dart';
+import 'package:nour/widgets/nour_text_field.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -154,34 +156,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       },
                     ),
                     const SizedBox(height: 26),
-                    SizedBox(
-                      width: double.infinity,
-                      height: NourLayout.buttonHeight,
-                      child: ElevatedButton(
-                        onPressed: _viewModel.isLoading ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: NourColors.accent,
-                          foregroundColor: NourColors.leaf,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                        ),
-                        child: _viewModel.isLoading
-                            ? const SizedBox(
-                                width: 23,
-                                height: 23,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text(
-                                'Create Account',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
+                    NourPrimaryButton(
+                      label: 'Create Account',
+                      isLoading: _viewModel.isLoading,
+                      onPressed: _submit,
                     ),
                     const SizedBox(height: 18),
                     Center(
@@ -209,44 +187,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
     bool obscureText = false,
     Widget? suffix,
   }) {
-    return TextFormField(
+    return NourTextField(
       controller: controller,
-      validator: validator,
+      hint: hint,
+      icon: icon,
       keyboardType: keyboardType,
       obscureText: obscureText,
-      style: const TextStyle(color: NourColors.white, fontSize: 15),
-      cursorColor: NourColors.accent,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(
-          color: NourColors.subtitle.withValues(alpha: 0.78),
-        ),
-        prefixIcon: Icon(icon, color: NourColors.accent),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: NourColors.decorationFill.withValues(alpha: 0.08),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 16,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(
-            color: NourColors.decoration.withValues(alpha: 0.35),
-          ),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(
-            color: NourColors.decoration.withValues(alpha: 0.35),
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(color: NourColors.accent, width: 1.5),
-        ),
-        errorStyle: const TextStyle(color: Color(0xFFFFC2C2), fontSize: 11),
-      ),
+      suffix: suffix,
+      validator: validator,
     );
   }
 }

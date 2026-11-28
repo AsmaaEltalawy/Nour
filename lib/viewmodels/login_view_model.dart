@@ -1,13 +1,19 @@
 import 'package:flutter/widgets.dart';
-import 'package:nour/services/auth_service.dart';
+import 'package:nour/repositories/auth_repository.dart';
 
 class LoginViewModel extends ChangeNotifier {
-  LoginViewModel({this.onSignIn, this.onSignUp, this.onForgotPassword});
+  LoginViewModel({
+    this.onSignIn,
+    this.onSignUp,
+    this.onForgotPassword,
+    AuthRepository? authRepository,
+  }) : _authRepository = authRepository ?? AuthRepository();
 
   // Authentication and navigation callbacks
   final Future<void> Function(String email, String password)? onSignIn;
   final VoidCallback? onSignUp;
   final VoidCallback? onForgotPassword;
+  final AuthRepository _authRepository;
 
   // Form controllers
   final TextEditingController emailController = TextEditingController();
@@ -45,7 +51,7 @@ class LoginViewModel extends ChangeNotifier {
       if (onSignIn != null) {
         await onSignIn!(emailController.text.trim(), passwordController.text);
       } else {
-        await AuthService.signIn(
+        await _authRepository.signIn(
           email: emailController.text.trim(),
           password: passwordController.text,
         );

@@ -1,8 +1,12 @@
 import 'package:flutter/widgets.dart';
-import 'package:nour/services/auth_service.dart';
+import 'package:nour/repositories/auth_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SignUpViewModel extends ChangeNotifier {
+  SignUpViewModel({AuthRepository? authRepository})
+    : _authRepository = authRepository ?? AuthRepository();
+
+  final AuthRepository _authRepository;
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController =
@@ -31,7 +35,7 @@ class SignUpViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      return await AuthService.signUp(
+      return await _authRepository.signUp(
         email: emailController.text.trim(),
         password: passwordController.text,
       );
